@@ -201,7 +201,7 @@ Not in it (yet): the Spectrum tab's DJI / HDZero channel marks, goggles, Fit / S
 switch (it is on), and the low-latency drawing: the window is drawn with GDI, a whole picture at a time, where
 the app draws strips with OpenGL ES (`native/render/`).
 
-**Tried with one adapter**, an Archer T4U v3: it opens on USB 3, scans, sweeps, and shows an NTSC camera in
+**Tried with one adapter**, a TP-Link Archer T4U Plus (USB ID `2357:0115`, the one the T4U v3 has): it opens on USB 3, scans, sweeps, and shows an NTSC camera in
 colour at 60 pictures a second. At 40 MS/s it loses about a block a second (`kp_live --test 1 30`: 99.9 % of the
 blocks, 37 gaps in 30 s; 99.8 % at 20 MS/s), which was once enough for the radio to drop to 20 MS/s by itself
 (`M` twice goes back to 40). The losses are parts the chip sent late and short, as many a second at 20 MS/s as at
