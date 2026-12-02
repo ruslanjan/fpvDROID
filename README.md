@@ -167,4 +167,8 @@ the one you tapped. fpvDROID builds on its radio and decoder and adds:
 [docs/development.md](docs/development.md) has the build steps, the phone and desktop test tools, and the exact
 rules behind the scan and the Spectrum tab.
 
+There is also a Windows program, `fpvdroid.exe`: the picture in a window, with a menu bar and keys in place of the app's menu, and a
+spectrum view. It has to be built from source for now and has been tried with one adapter:
+[Windows version](docs/development.md#windows-version).
+
 License: GPL-2.0 (wifi-sdr is GPL-2.0-only).

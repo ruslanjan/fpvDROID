@@ -9,6 +9,7 @@ additions of fpvDROID's own (below), on top of Play RX's content, which is other
 |---|---|---|
 | `wifi-sdr-0001-playrx-stream.patch` | `third_party/wifi-sdr` | `RxSettings::centre` (put the hardware centre beside the pilot, off the chip's DC point; `shift_hz` stays `freq - centre`); late or short banks in the first few of a run dropped instead of restarting the stream (behind a USB hub the first bank ships late every time); mid-run, an occasional late or overrun bank dropped instead of a restart (a burst still ends the run); `request_usb3(..., force)`; `WSDR_URB_DEPTH` and `WSDR_FW_TABLE_OFLD` overrides, the firmware table offload on by default only on Windows. **fpvDROID's additions** are listed below |
 | `devourer-0001-playrx-usb.patch` | `third_party/wifi-sdr/external/devourer` | control reads retried with a back-off; a circuit breaker that fails every control transfer at once after 8 failures in a row (or one NO_DEVICE), instead of minutes of retries on a vanished adapter; on Windows only: synchronous EP0 writes and retried writes |
+| `libusb-0001-winusb-raw-io.patch` | `third_party/libusb` | Windows only (`native/cmake/libusb_windows.cmake` applies it; Play RX's, as it has it): WinUSB RAW_IO on the endpoints named in `LIBUSB_WINUSB_RAW_IO`, which `Radio::open` sets to the adapter's bulk IN. Without it WinUSB hands queued reads to the host controller one at a time and 40 MS/s does not stream |
 
 The `#ifdef _WIN32` parts are inert on Android, Linux and the web build.
 

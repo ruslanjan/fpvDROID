@@ -74,7 +74,7 @@ void Recording::end(double gain_db) {
   const bool with_b = _b != nullptr;
   if (_b) std::fclose(_b), _b = nullptr;
   const std::string base = _prefix.substr(_prefix.find_last_of("/\\") + 1);
-  if (FILE *j = std::fopen((_prefix + ".json").c_str(), "w")) {
+  if (FILE *j = std::fopen((_prefix + ".json").c_str(), "wb")) {
     std::fprintf(j, "{\"format\":\"cs16\",\"sample_rate\":%.0f,\"centre_hz\":%.0f,\"shift_hz\":%.0f,\"samples\":%llu,"
                  "\"source\":\"fpvDROID watch\",\"gain_db\":%.0f", _first.fs, _first.centre_hz, _first.shift_hz,
                  (unsigned long long)_samples, gain_db);

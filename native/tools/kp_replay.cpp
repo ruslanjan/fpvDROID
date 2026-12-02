@@ -48,6 +48,11 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "dc_restore.h"
 #include "log.h"
 #include "spectrum.h"
@@ -160,7 +165,12 @@ int main(int argc, char **argv) {
     else if (k == "--undc-us") undc_us = std::atof(v());
     else if (k == "--undc-fixed") undc_fixed = true;
     else if (k == "--as20") as20 = true;
-    else if (k == "--frames") frames = true;
+    else if (k == "--frames") {
+      frames = true;
+#ifdef _WIN32
+      _setmode(_fileno(stdout), _O_BINARY);  // no line-ending translation in the pixels
+#endif
+    }
     else if (k == "--woven") dec.fields = false;
     else if (k == "--comb") pic.comb = true;
     else if (k == "--smooth") pic.smooth_lines = true;

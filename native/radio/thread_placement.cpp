@@ -7,19 +7,30 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <sched.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#endif
 
 #include "log.h"
 
 namespace kp {
 
+#ifdef _WIN32
+void boost_thread(const char *what) {
+  const bool ok = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+  KP_LOGI("radio: %s thread %lu priority highest: %s", what, GetCurrentThreadId(), ok ? "ok" : "refused");
+}
+#else
 void boost_thread(const char *what) {
   const int tid = static_cast<int>(gettid());
   const int rc = setpriority(PRIO_PROCESS, tid, -10);
   KP_LOGI("radio: %s thread %d nice -10: %s", what, tid, rc == 0 ? "ok" : "refused");
 }
+#endif
 
 #if defined(__linux__)
 namespace {

@@ -13,6 +13,10 @@
 #include <cstdlib>
 #include <string>
 #include <thread>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #include "log.h"
 #include "radio.h"
@@ -47,7 +51,12 @@ int main(int argc, char **argv) {
   }
   std::signal(SIGINT, [](int) { g_stop = true; });
   std::signal(SIGTERM, [](int) { g_stop = true; });
+#ifdef SIGPIPE
   std::signal(SIGPIPE, [](int) { g_stop = true; });
+#endif
+#ifdef _WIN32
+  _setmode(_fileno(stdout), _O_BINARY);  // --frames: no line-ending translation in the pixels
+#endif
   Radio radio([&](const Frame &f) {
     if (frames) {
       std::fwrite(f.data, 1, static_cast<size_t>(f.width) * f.height * 4, stdout);

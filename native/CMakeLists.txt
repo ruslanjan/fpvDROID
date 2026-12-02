@@ -7,6 +7,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 set(FPVDROID_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 option(FPVDROID_RADIO "Build the radio (wifi-sdr + devourer + libusb)" ON)
+if(WIN32)
+  add_link_options(-static)  # MinGW (scripts/build-windows.sh): no runtime DLLs to carry beside each program
+endif()
 
 # ---- DSP: no hardware, shared by the app and the desktop tools ----
 add_library(fpvdroid_dsp STATIC dsp/video.cpp dsp/acquire.cpp dsp/burst_lock.cpp dsp/channel_filter.cpp
@@ -52,8 +55,11 @@ if(FPVDROID_RADIO)
     set(MIPS_OBJCOPY "$ENV{FPVDROID_MIPS_PREFIX}objcopy" CACHE FILEPATH "")
   endif()
   include(cmake/patches.cmake)  # Play RX's wifi-sdr + devourer patches (patches/), applied once
+  if(WIN32)
+    include(cmake/libusb_windows.cmake)  # libusb from source too, with Play RX's WinUSB patch
+  endif()
   add_subdirectory(${FPVDROID_ROOT}/third_party/wifi-sdr wifi-sdr EXCLUDE_FROM_ALL)
-  if(ANDROID)
+  if(ANDROID OR WIN32)
     target_link_libraries(devourer PUBLIC usb-1.0-static)
   endif()
   # web/CMakeLists.txt lists the same sources
@@ -91,6 +97,18 @@ if(NOT ANDROID)
     target_include_directories(kp_sim PRIVATE radio)
     target_link_libraries(kp_sim PRIVATE fpvdroid_dsp wsdrcore Threads::Threads)
     target_compile_options(kp_sim PRIVATE -O2 -Wall)
+    if(WIN32)
+      # The Windows app: the picture in a window, the keyboard for the menu (tools/fpvdroid_win.cpp). fpvdroid_sim
+      # is the same against the simulated receiver, as kp_sim is kp_live's.
+      add_executable(fpvdroid WIN32 tools/fpvdroid_win.cpp)
+      target_link_libraries(fpvdroid PRIVATE fpvdroid_radio Threads::Threads)
+      add_executable(fpvdroid_sim WIN32 tools/fpvdroid_win.cpp ${FPVDROID_RADIO_SOURCES} tools/sim_receiver.cpp)
+      target_compile_definitions(fpvdroid_sim PRIVATE KP_SIM)
+      target_include_directories(fpvdroid_sim PRIVATE radio)
+      target_link_libraries(fpvdroid_sim PRIVATE fpvdroid_dsp wsdrcore Threads::Threads)
+      target_compile_options(fpvdroid PRIVATE -O2 -Wall)
+      target_compile_options(fpvdroid_sim PRIVATE -O2 -Wall)
+    endif()
   endif()
 endif()
 

@@ -171,6 +171,62 @@ On screen: the OSD pill (channel, frequency, SNR, decode → screen latency) can
 ⚙ (top right) has Scan and the channels the last scan found (click one to watch it); full screen bottom right or
 **F**.
 
+## Windows version
+
+`fpvdroid.exe`: the same receiver as a Windows program, at the full 40 MS/s (the web version watches at 20). It
+is the radio and the decoder as they are in the app, with the picture in a plain window and a menu bar in place
+of the app's menu (`native/tools/fpvdroid_win.cpp`). A right click on the picture opens the same menu, which is the
+way to it in full screen. Each item has a key:
+
+| Key | |
+|---|---|
+| `1`–`8`, Left / Right | channel |
+| Up / Down, `B` | band (Raceband, Fatshark, Boscam A / B / E, Lowband) |
+| `S` | scan, then watch the channel you were on if it is found again, else the strongest |
+| `F`, `F11`, double click | full screen (Esc leaves it) |
+| `C` / `L` | comb filter / smooth lines |
+| `D` / `T` / `M` | diversity / tune beside the channel / 40 or 20 MS/s |
+| `W` | 4:3 or 16:9 |
+| `H` | hide the status line |
+| `P` | spectrum: the band swept over and over (5635 to 5955 MHz, Lowband 5340 to 5640), with carriers, Wi-Fi and digital video named and the band's channels under the graph. A click on a channel watches it |
+
+The first start scans. The status line (and the window's title) has the channel, the standard, SNR, pictures a
+second, the USB speed and the sample rate. Settings are kept in `%APPDATA%\fpvdroid.ini`; the log is
+`%APPDATA%\fpvdroid.log`. A radio that stops is closed and opened again by itself.
+
+The adapter needs the WinUSB driver, once, as for the web version: [Zadig](https://zadig.akeo.ie/) → Options →
+List All Devices → the adapter ("802.11ac NIC") → WinUSB → Replace Driver. It then no longer works as Wi-Fi.
+
+Not in it (yet): the Spectrum tab's DJI / HDZero channel marks, goggles, Fit / Stretch / Crop and size, gain by hand, Blind spot repair's
+switch (it is on), and the low-latency drawing: the window is drawn with GDI, a whole picture at a time, where
+the app draws strips with OpenGL ES (`native/render/`).
+
+**Tried with one adapter**, an Archer T4U v3: it opens on USB 3, scans, sweeps, and shows an NTSC camera in
+colour at 60 pictures a second. At 40 MS/s it loses about a block a second (`kp_live --test 1 30`: 99.9 % of the
+blocks, 37 gaps in 30 s; 99.8 % at 20 MS/s), which was once enough for the radio to drop to 20 MS/s by itself
+(`M` twice goes back to 40). The losses are parts the chip sent late and short, as many a second at 20 MS/s as at
+40; a deeper queue of USB reads (`WSDR_URB_DEPTH`), a higher process priority and a 1 ms timer did not change them
+on that PC (an AMD USB 3 controller, Hyper-V on). Another port or controller is untried.
+The rest was checked against the simulated receiver (`fpvdroid_sim.exe`, as `kp_sim`). The USB side is Play RX's: its WinUSB RAW_IO patch to libusb
+(`patches/libusb-0001-winusb-raw-io.patch`; `Radio::open` asks for it on the adapter's bulk-in endpoint; without
+it half the blocks are lost) and its `_WIN32` parts of the wifi-sdr and devourer patches. Reports welcome.
+
+Build it in an [MSYS2](https://www.msys2.org) UCRT64 shell, from a checkout with LF line endings (the shell
+scripts and the patches need them):
+
+```sh
+git -c core.autocrlf=false clone https://github.com/Auburn/fpvDROID && cd fpvDROID
+git config core.autocrlf false
+git -c core.autocrlf=false submodule update --init third_party/libusb third_party/wifi-sdr
+git -C third_party/wifi-sdr -c core.autocrlf=false submodule update --init external/devourer
+scripts/build-windows.sh --setup   # once: GCC, CMake, Ninja, pkgconf, xxd; mipsel binutils built from source (~10 min)
+scripts/build-windows.sh           # build/windows/fpvdroid.exe (+ the desktop tools), and runs the unit tests
+build/windows/kp_gen rec/r4 --mhz 5769 --label R4 --cnr 30
+KP_SIM_FILE=rec/r4.cs16 build/windows/fpvdroid_sim --shot shot.bmp 14   # no adapter: what the window shows after 14 s
+```
+
+The programs are linked statically: `fpvdroid.exe` runs by itself, outside MSYS2.
+
 ## Layout
 
 - `native/dsp/` — video decoder (`video.cpp`: sync, fields; the FM discriminator, acquisition, the sync levels, the
@@ -198,7 +254,7 @@ On screen: the OSD pill (channel, frequency, SNR, decode → screen latency) can
 - `native/render/` — the picture on screen (OpenGL ES 3): layout, side-by-side view, the menu's preview,
   the NO SIGNAL card.
 - `native/jni/` — the app's native side; a render thread draws each frame on the video Surface as it is decoded.
-- `native/tools/` — desktop: `kp_replay` (recordings), `kp_live` (adapter on this PC), `kp_sim` (kp_live
+- `native/tools/` — `fpvdroid_win.cpp` (the Windows program); desktop: `kp_replay` (recordings), `kp_live` (adapter on this PC), `kp_sim` (kp_live
   against a recording played back as a tunable adapter), `kp_gen` (a synthetic transmitter, analog or digital, and
   Wi-Fi beside a VTX: recordings to test with; its OFDM, `digital_tx.h`, is the tests' too), `kp_render` (the app's
   renderer off screen, to a picture file).

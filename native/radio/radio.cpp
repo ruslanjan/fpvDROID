@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <sstream>
 #include <stdexcept>
@@ -67,8 +68,17 @@ bool Radio::dead() const {
   return _dead;
 }
 
+#ifdef _WIN32
+#endif
+
 void Radio::open(int fd) {
   close();
+#ifdef _WIN32
+  // From Play RX: without RAW_IO WinUSB hands queued reads to the host controller one at a time, and a 40 MS/s
+  // stream loses parts of its banks. The patched libusb (patches/libusb-0001-winusb-raw-io.patch) sets it on the
+  // endpoints named here: the 8812BU's bulk IN. One already in the environment wins ("" turns it off).
+  if (!std::getenv("LIBUSB_WINUSB_RAW_IO")) _putenv("LIBUSB_WINUSB_RAW_IO=0x84");
+#endif
   auto log = std::make_shared<Logger>();
   auto rx = std::make_unique<wsdr::Receiver>(log);
   wsdr::RxSettings s;
