@@ -450,7 +450,7 @@ index c876980..2574ec5 100644
    auto dev = driver.CreateRadio(h, ctx, lock, cfg);
    if (!dev)
 diff --git a/src/stream88xx.cpp b/src/stream88xx.cpp
-index a663615..883a9b4 100644
+index a663615..653e0bd 100644
 --- a/src/stream88xx.cpp
 +++ b/src/stream88xx.cpp
 @@ -4,9 +4,12 @@
@@ -480,7 +480,7 @@ index a663615..883a9b4 100644
  
  size_t chunk_off(int k) { return Stream8822b::kPrefix + static_cast<size_t>(k) * Stream8822b::kChunk; }
  
-@@ -53,21 +63,111 @@ uint8_t fill(int bank, size_t i) { // synthetic pattern
+@@ -53,21 +63,123 @@ uint8_t fill(int bank, size_t i) { // synthetic pattern
  }
  
  // Where the CPU program got to, for a missed first packet: its DMEM state block (magic, seq, state,
@@ -535,6 +535,18 @@ index a663615..883a9b4 100644
 +  r.w16(0x0100, static_cast<uint16_t>(cr & ~0x000Au));
 +  std::this_thread::sleep_for(std::chrono::milliseconds(2));
 +  r.w16(0x0100, cr);
++  // fpvDROID: a wedge that was retried leaves BIT_C2H_PKT_OVF (REG_RXDMA_STATUS 0x288 BIT7) set, and with it set the
++  // next start wedges before its first packet, through any number of opens (a Galaxy S26: 170 of its 172 give-ups
++  // read r288 = 0x80). The bit is written back to clear it. WSDR_OVF=0 leaves it alone (for comparing).
++  const char *e = std::getenv("WSDR_OVF");
++  if (e && std::atoi(e) == 0)
++    return;
++  const uint32_t ovf = r.r32(0x0288);
++  if (ovf & 0x80u) {
++    r.w32(0x0288, ovf);
++    std::fprintf(stderr, "stream: unwedge: C2H overflow flag set (r288 %08x), written back: now %08x\n", ovf,
++                 r.r32(0x0288));
++  }
 +}
 +
 +// fpvDROID: the gain changed while the stream runs (StreamCfg::live_igi). The chip does not always take a
@@ -596,7 +608,7 @@ index a663615..883a9b4 100644
  } // namespace
  
  StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const BankInfo &)> &on_bank,
-@@ -84,11 +184,33 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -84,11 +196,33 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
    InOrderReader rd(_s.handle(), _s.context(), _c.depth);
    const uint32_t period5 = 512u << _c.la.rate_sel;
    const int32_t guard5 = _c.guard_us * 5;
@@ -630,7 +642,7 @@ index a663615..883a9b4 100644
    bool seen[2] = {false, false};
    const auto t0 = clk::now();
    // The whole start sequence; repeatable (load() halts and platform-resets the CPU first).
-@@ -108,8 +230,11 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -108,8 +242,11 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
      std::memcpy(trl, trl_desc, 24);
      r.sram_write(kTrailerOcp, trl, sizeof trl);
  
@@ -644,7 +656,7 @@ index a663615..883a9b4 100644
      std::memcpy(&state[8], data_desc, 4);
      cpu.dmem_write(kStateOff, state, sizeof state);
      uint32_t rec[2][16] = {};
-@@ -124,7 +249,7 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -124,7 +261,7 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
      cpu.dmem_write(kRecOff, rec, sizeof rec);
  
      rd.start();
@@ -653,7 +665,7 @@ index a663615..883a9b4 100644
      cpu.start();
      // Now and then (~1 start in 30, issue #2) the CPU stalls at its first MAC-register access (the LA
      // arm) until the host itself reads the MAC block; a read of 0x0003 or 0x0080 does not release it.
-@@ -155,12 +280,62 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -155,12 +292,62 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
      la.snapshot(); // before cpu.load(): its SRAM writes move the debug window (0x0106 / 0x0140)
      start();
  
@@ -718,7 +730,7 @@ index a663615..883a9b4 100644
        BankInfo bi;
        bi.seq = seq;
        bi.bank = b;
-@@ -174,6 +349,13 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -174,6 +361,13 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
              stopped = true;
              break;
            }
@@ -732,7 +744,7 @@ index a663615..883a9b4 100644
            const std::string why = first ? chip_state(r, cpu) : ""; // mid-stream the chip may not answer
            if (retry) {
              std::fprintf(stderr, "stream: no first packet in %u ms, starting again%s\n", first_ms, why.c_str());
-@@ -189,43 +371,178 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -189,43 +383,178 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
          if (d.status != LIBUSB_TRANSFER_COMPLETED)
            throw std::runtime_error("bulk-IN status " + std::to_string(d.status));
          const bool c2h = d.len >= 24 && (d.data[11] & 0x10);
@@ -935,7 +947,7 @@ index a663615..883a9b4 100644
        // CPU-written windows: descriptors ([104,128) and the 24 bytes before chunks 1..3) and the
        // sentinel in the last sample. In live data the ADC must have overwritten all of them.
        uint8_t *tail = bank.data() + kBankBytes - 8;
-@@ -260,6 +577,12 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
+@@ -260,6 +589,12 @@ StreamStats Stream8822b::run(const std::function<bool(const uint8_t *, const Ban
    } catch (...) {
    }
    rd.stop();
@@ -1028,7 +1040,7 @@ index 69c6cb3..35ca8be 100644
    Stream8822b(Session &s, const StreamCfg &c) : _s(s), _c(c) {}
    double fs() const { return 80e6 / (1u << _c.la.rate_sel); }
 diff --git a/src/usbmode.cpp b/src/usbmode.cpp
-index 4c09dbb..6994181 100644
+index 4c09dbb..64c18fa 100644
 --- a/src/usbmode.cpp
 +++ b/src/usbmode.cpp
 @@ -36,11 +36,12 @@ std::string port_path(libusb_device *d) {
@@ -1059,7 +1071,13 @@ index 4c09dbb..6994181 100644
    const auto fail = [&](const std::string &why) {
      if (detail)
        *detail = why;
-@@ -98,7 +99,7 @@ Usb3Switch switch_mode(libusb_device_handle *h, bool usb3, std::string *detail)
+@@ -93,12 +94,12 @@ Usb3Switch switch_mode(libusb_device_handle *h, bool usb3, std::string *detail)
+   uint32_t pad = 0; // PAD_CTRL2
+   try {
+     Reg r(h, false);
+-    if ((r.r8(0xff) == 0x20) == usb3) // (0x20: running at USB 3)
++    if ((r.r8(0xff) == 0x20) == usb3 && !force) // (0x20: running at USB 3)
+       return Usb3Switch::NotNeeded;
      pad = r.r32(0xc4);
      if (!(pad & ((3u << 18) | (1u << 20)))) // USB23_SW_MODE / USB3_USB2_TRANSITION
        return Usb3Switch::Unsupported;
@@ -1068,7 +1086,7 @@ index 4c09dbb..6994181 100644
        return Usb3Switch::AlreadyTried;
      if (usb3)
        r.w8(0x10c3, static_cast<uint8_t>(r.r8(0x10c3) & ~1u));
-@@ -120,8 +121,8 @@ Usb3Switch switch_mode(libusb_device_handle *h, bool usb3, std::string *detail)
+@@ -120,11 +121,11 @@ Usb3Switch switch_mode(libusb_device_handle *h, bool usb3, std::string *detail)
  }
  } // namespace
  
@@ -1078,12 +1096,30 @@ index 4c09dbb..6994181 100644
 +  return request_mode(pid, bus, port, true, detail, force);
  }
  
- Usb3Switch request_usb3_fd(int sys_fd, std::string *detail) {
+-Usb3Switch request_usb3_fd(int sys_fd, std::string *detail) {
++Usb3Switch request_usb3_fd(int sys_fd, std::string *detail, bool force) {
+   const auto fail = [&](const std::string &why) {
+     if (detail)
+       *detail = why;
+@@ -142,9 +143,11 @@ Usb3Switch request_usb3_fd(int sys_fd, std::string *detail) {
+   libusb_device_descriptor dd{};
+   if (libusb_get_device_descriptor(libusb_get_device(h), &dd) != 0 || model_pid(dd.idVendor, dd.idProduct) != kPid8812bu)
+     return Usb3Switch::Unsupported;
+-  if (libusb_get_device_speed(libusb_get_device(h)) >= LIBUSB_SPEED_SUPER)
++  // fpvDROID: force is for a chip that is at USB 3 already (usbmode.h). A Galaxy S26: of 100 plain opens after a
++  // wedge the RX DMA pulse had not freed, 98 wedged again before a block came; of 19 after this, none.
++  if (libusb_get_device_speed(libusb_get_device(h)) >= LIBUSB_SPEED_SUPER && !force)
+     return Usb3Switch::NotNeeded;
+-  return switch_mode(h, true, detail);
++  return switch_mode(h, true, detail, force);
+ }
+ 
+ Usb3Switch request_usb2(uint16_t pid, int bus, const std::string &port, std::string *detail) {
 diff --git a/src/usbmode.h b/src/usbmode.h
-index 7fa3610..b52e81e 100644
+index 7fa3610..d35c475 100644
 --- a/src/usbmode.h
 +++ b/src/usbmode.h
-@@ -22,7 +22,10 @@ enum class Usb3Switch {
+@@ -22,12 +22,17 @@ enum class Usb3Switch {
  const char *usb3_switch_name(Usb3Switch r);
  
  // The adapter at bus/port (port path "1" or "1.2"). Opens it briefly; nothing else may hold it.
@@ -1095,3 +1131,11 @@ index 7fa3610..b52e81e 100644
  // Back to USB 2 without a replug (the vendor driver's 3 -> 2 switch; tests of the USB 2 paths). The
  // chip then comes up at USB 2, and request_usb3 can switch it again.
  Usb3Switch request_usb2(uint16_t pid, int bus, const std::string &port, std::string *detail = nullptr);
+ 
+ // The same switch on an already-open usbfs fd (Android UsbDeviceConnection); no bus scan. The fd's device
+ // disconnects on Requested: close the connection and wait for the new (SuperSpeed) device.
+-Usb3Switch request_usb3_fd(int sys_fd, std::string *detail = nullptr);
++// force (fpvDROID): have the chip leave the bus and come back at USB 3 although it is there already, which frees a
++// C2H wedge that opening the adapter again does not (UsbLink.kt, reopenAfterWedge).
++Usb3Switch request_usb3_fd(int sys_fd, std::string *detail = nullptr, bool force = false);
+ } // namespace wsdr

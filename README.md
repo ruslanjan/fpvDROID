@@ -19,8 +19,8 @@ processing and lower latency. [What changed since kepyur](#what-changed-since-ke
 The app accepts an adapter that reports Realtek's own USB ID for the chip (`0bda:b812`), as the Comfast does, or
 one of TP-Link's Archer T4U v3, T3U and T3U Plus. The two T3U models are untested so far. Reports are welcome.
 
-fpvDROID has been tested on a Pixel 8 Pro, a Pixel 7a and an LG G7+. The adapter takes the phone's USB-C port, so the
-phone cannot charge by cable while you watch.
+fpvDROID has been tested on a Pixel 8 Pro, a Pixel 7a and an LG G7+. On a Galaxy S26 it runs, but the picture
+is unsteady. The adapter takes the phone's USB-C port, so the phone cannot charge by cable while you watch.
 
 It shows analog video only. DJI, HDZero and Walksnail signals appear on the Spectrum tab, but the app cannot
 decode them.

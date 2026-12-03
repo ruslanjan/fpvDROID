@@ -137,8 +137,8 @@ class FakeEngine : Engine {
     // ------------------------------------------------------------------------------------- Engine
     override fun init(logPath: String) = rec("init", logPath)
 
-    @Synchronized override fun usb3Switch(fd: Int): String {
-        rec("usb3Switch", fd)
+    @Synchronized override fun usb3Switch(fd: Int, force: Boolean): String {
+        rec(if (force) "usb3SwitchForced" else "usb3Switch", fd)
         return switchResults.removeFirstOrNull() ?: switchResult
     }
 

@@ -294,3 +294,44 @@ The rules are in `native/radio/fallback_policy.h`. What they were measured again
   inside the 10 s grace, the app opened the adapter again, and that cleared the fallback: 13 opens in
   2.5 minutes. With the fallback held over reopens (`FallbackPolicy::receiver_stopped`, `StreamFailing`), it
   settled at 20 MS/s 3.6 s after the first failed start, with one reopen.
+
+## A Galaxy S26: the wedge an open does not free
+
+A Galaxy S26 (SM-S948B, Snapdragon SM8850, Android 16) with a TP-Link Archer T4U v3, watching a channel. The
+chip frees ~140 wedges a second there at 20 MS/s (the Pixel 8 Pro: ~2). The numbers are from the app's log, a
+video transmitter on for part of the time.
+
+**The stuck state.** A run ends wedged, the RX DMA is pulsed, and the one new start wedges again before its
+first bank, with `r288 = 0x80` (`BIT_C2H_PKT_OVF`) and RXDMA_REQ (`r284` BIT19) set: 170 of that phone's first
+172 give-ups read so. The app then opened the adapter again at once, and the stream wedged again before a bank:
+98 of 100 such opens, in rows of up to 65 at 2.3 to 2.5 s each. The rows ended when the adapter left the bus
+(unplugged, or by itself), and of 34 opens after that all 34 streamed.
+
+**Clearing the flag (in, not enough).** `unwedge()` writes the bit back, and it reads 0 afterwards every time
+(127 of 127). The next start still wedged and set it again, so by itself this changed nothing.
+
+**Leaving the bus and coming back (in).** The app has the chip re-enumerate before it opens the adapter again
+(`request_usb3_fd(..., force)`: the USB 3 switch's writes on a chip that is at USB 3 already). In the runs
+below it did so after every such wedge. The chip was back ~0.5 s later, at USB 3 every time (19 of 19), and
+none of the 19 streams wedged before its first bank.
+
+| 5 minutes each, alternating | Times the stuck state was met | Opens after a wedge | Time not streaming |
+|---|---|---|---|
+| Re-enumerate | 0 | 0 | none |
+| Plain open | 1 | 35 | ~85 s |
+| Re-enumerate | 1 | 1 | ~2.5 s |
+| Plain open | 1 | 65 | ~150 s |
+
+So the two ways differ in what follows the stuck state, which each met about as often, and with the app's own
+settings the re-enumeration was needed once. The other 18 were in six two-minute runs with `WSDR_WEDGE_US`
+set (below). It is no cure there: 14 of those 18 streams wedged again within a second, and after one
+re-enumeration three opens in a row failed (`rtw_read`), 13 s in all.
+
+The app as built asks for it only at a second wedge within 10 s of the last (`UsbLink.REENUMERATE_WITHIN_MS`):
+a first wedge is opened again as before, which is what frees it on the other phones, and costs this one
+2.3 s more.
+
+**The pulse's wait (tried, no gain).** Banks lost at 20 MS/s with `WSDR_WEDGE_US` at 100, 150, 200 and 300,
+two minutes each: 14 and 99, 16, 17 and 12, and 40 a second. One setting's two runs differ more than the
+settings do, and 300 is worse. So the wait stays at 100, and the ~20 banks a second this phone loses at
+20 MS/s (lines out of place, the picture jittering sideways) are not explained yet.

@@ -34,6 +34,12 @@ Their comments are marked `fpvDROID:`. How each was found, and what it measured 
 - **The onboard program skips a bank that starts too late** to go out whole before the ADC is back at it (20 us
   late at 40 MS/s, ~225 us at 20 MS/s), and the next bank goes on time. The stream counts skipped banks as
   dropped, not as a burst (`StreamCfg::skip_late`; `WSDR_SKIP=0` turns it off).
+- **A wedge the pulse does not free** (a start that wedges again before its first bank) leaves
+  `BIT_C2H_PKT_OVF` set (`REG_RXDMA_STATUS` 0x288 BIT7). `unwedge()` writes it back to clear it (`WSDR_OVF=0`
+  leaves it), and `request_usb3_fd(..., force)` has a chip that is at USB 3 already leave the bus and come back,
+  which the app does before it opens the adapter again when a wedge follows straight on the last
+  (`UsbLink.reopenAfterWedge`). On a
+  Galaxy S26 a plain open did not help: [c2h-wedge.md](c2h-wedge.md#a-galaxy-s26-the-wedge-an-open-does-not-free).
 - **Why a receiver gave up** is in `RxStatus::gave_up` (`RxGaveUp::Wedged`: open the adapter again;
   `StreamFailing`: five failed starts in a row), so its owner need not read the error text.
   `RxStatus::unwedged` counts the wedges freed.

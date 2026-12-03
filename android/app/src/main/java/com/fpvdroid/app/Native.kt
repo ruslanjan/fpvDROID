@@ -9,7 +9,7 @@ import android.view.Surface
 interface Engine {
     fun init(logPath: String)
     /** USB 2 -> 3 switch on this fd: "requested" means the adapter is re-enumerating now. */
-    fun usb3Switch(fd: Int): String
+    fun usb3Switch(fd: Int, force: Boolean = false): String
     /** Blocking (~5 s). Returns "" on success, else a message. */
     fun open(fd: Int): String
     fun close()
@@ -116,7 +116,7 @@ object Native : Engine {
     init { System.loadLibrary("fpvdroid") }
 
     external override fun init(logPath: String)
-    external override fun usb3Switch(fd: Int): String
+    external override fun usb3Switch(fd: Int, force: Boolean): String
     external override fun open(fd: Int): String
     external override fun close()
     external override fun superspeed(): Boolean

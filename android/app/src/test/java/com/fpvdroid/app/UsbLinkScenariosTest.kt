@@ -118,6 +118,8 @@ class UsbLinkScenariosTest : AppHarness() {
         // no wait as after a failure: closed and opened again within a status poll or two
         advanceUntil("the reopen", 1000) { fake.count("open") == 2 }
         assertTrue("reopened after ${SystemClock.elapsedRealtime() - at} ms", SystemClock.elapsedRealtime() - at <= 600)
+        // a first wedge is opened again as it is: the adapter stays on the bus
+        assertEquals(0, fake.count("usb3SwitchForced"))
         assertEquals(listOf("open", "close", "open"),
             fake.radioCalls().map { it.name }.filter { it == "open" || it == "close" })
         // the picture is held through it, asked for before the radio is closed
@@ -127,6 +129,32 @@ class UsbLinkScenariosTest : AppHarness() {
         assertEquals(State.RUNNING, link.state)
         assertEquals(List(2) { FakeEngine.Call("watch", listOf(f2, true)) }, fake.calls("watch"))
         // a gap that fixes itself: the menu stayed closed
+        assertFalse(menu.isOpen)
+    }
+
+    @Test
+    fun wedgedAgainStraightAfterTheReopenHasTheAdapterLeaveTheBusAndComeBack() {
+        val d = running()
+        click(preview())
+        advance(500)
+        fake.wedged = true
+        advanceUntil("the reopen", 1000) { fake.count("open") == 2 }
+        assertEquals(0, fake.count("usb3SwitchForced"))
+        // wedged again at once: this open is no good, so the adapter is told to re-enumerate first
+        fake.switchResults += "requested"
+        fake.wedged = true
+        advanceUntil("the forced switch", 1000) { link.state == State.SWITCHING }
+        assertEquals(1, fake.count("usb3SwitchForced"))
+        assertEquals(2, fake.count("open"))
+        unplug(d)
+        settle()
+        val back = adapter()
+        plug(back, permission = false)
+        answerPermission(true)
+        assertEquals(State.RUNNING, link.state)
+        assertEquals(3, fake.count("open"))
+        assertEquals(FakeEngine.Call("watch", listOf(f2, true)), fake.last("watch"))
+        // still a gap that fixes itself: the menu stayed closed through it
         assertFalse(menu.isOpen)
     }
 

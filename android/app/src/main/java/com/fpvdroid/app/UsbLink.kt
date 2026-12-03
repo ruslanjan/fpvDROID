@@ -75,6 +75,8 @@ class UsbLink(context: Context, private val engine: Engine, private val events: 
     /** The device a permission request is out for (no second request, and no second dialog, while it is). */
     private var askedFor: String? = null
     private var switchRequests = 0
+    /** The next open has the adapter leave the bus and come back first: the one thing that frees a wedge a plain open does not. */
+    private var reenumerate = false
     private var switchDeadline = 0L
     /** When the data path wedged, over the last [WEDGE_WINDOW_MS] (elapsedRealtime). */
     private val wedges = ArrayDeque<Long>()
@@ -207,14 +209,16 @@ class UsbLink(context: Context, private val engine: Engine, private val events: 
             if (gen == generation && opening)
                 set(state, "Taking too long. $REPLUG")
         }, SLOW_OPEN_MS)
-        val trySwitch = switchRequests < MAX_SWITCH_REQUESTS
+        val forced = reenumerate
+        reenumerate = false
+        val trySwitch = forced || switchRequests < MAX_SWITCH_REQUESTS
         worker.execute {
-            val sw = if (trySwitch) engine.usb3Switch(fd) else "skipped"
+            val sw = if (trySwitch) engine.usb3Switch(fd, forced) else "skipped"
             if (sw.startsWith("requested")) {
                 // the adapter drops off the bus and comes back as SuperSpeed: a new device, a new permission
                 ui.post {
                     if (gen != generation) return@post
-                    switchRequests++
+                    if (!forced) switchRequests++   // a link without USB 3 lines is not what a forced one is about
                     generation++
                     c.close()
                     conn = null
@@ -395,6 +399,10 @@ class UsbLink(context: Context, private val engine: Engine, private val events: 
             status.rxError)
         engine.holdPicture(HOLD_PICTURE_MS)   // the last picture stays, dimmed, until the reopened radio's first frame
         giveUpAdapter()
+        // A second wedge straight after the first: opening it again has not helped, and on some phones never does (a
+        // Galaxy S26: 98 of 100 such opens wedged before a block came; patches/c2h-wedge.md). What does is the
+        // adapter leaving the bus and coming back, so the next open asks for that first.
+        reenumerate = n >= 2 && now - wedges.elementAt(n - 2) < REENUMERATE_WITHIN_MS
         open(State.REOPENING, if (n >= WEDGE_ADVICE_COUNT)
             "The USB link froze $n times in $minutes minutes. Another phone or adapter may do better."
         else "The adapter's USB link froze.")
@@ -457,6 +465,7 @@ class UsbLink(context: Context, private val engine: Engine, private val events: 
         const val SWITCH_WAIT_MS = 14000L   // re-enumeration takes "well over 4 s" on some controllers
         const val STALL_MS = 4000L
         const val SLOW_OPEN_MS = 25000L
+        const val REENUMERATE_WITHIN_MS = 10_000L   // a wedge this soon after the last: the open between did not free it
         const val MAX_SWITCH_REQUESTS = 2   // a link without USB 3 lines would otherwise bounce for ever
         const val WEDGE_WINDOW_MS = 120000L
         const val WEDGE_ADVICE_COUNT = 3    // wedges within WEDGE_WINDOW_MS before the note says what to try

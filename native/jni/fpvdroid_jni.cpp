@@ -156,9 +156,9 @@ JNIEXPORT void JNICALL Java_com_fpvdroid_app_Native_init(JNIEnv *env, jclass, js
   KP_LOGI("fpvDROID native ready");
 }
 
-JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_usb3Switch(JNIEnv *env, jclass, jint fd) {
+JNIEXPORT jstring JNICALL Java_com_fpvdroid_app_Native_usb3Switch(JNIEnv *env, jclass, jint fd, jboolean force) {
   std::string detail;
-  const auto r = wsdr::request_usb3_fd(fd, &detail);
+  const auto r = wsdr::request_usb3_fd(fd, &detail, force);
   std::string out = wsdr::usb3_switch_name(r);
   if (!detail.empty()) out += ": " + detail;
   KP_LOGI("usb3 switch: %s", out.c_str());
